@@ -561,7 +561,7 @@ function sample(){
 }
 S=load()||sample();
 S.recs.forEach(norm);
-function norm(r){if(!r.k)r.k="k"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);r.dong=r.dong||"";r.items=r.items||{};r.notes=r.notes||{};r.photos=r.photos||[];r.status=r.status||"new";r.upd=r.upd||"";if(!r.gconf&&r.grade)r.gconf="edit";else if(!r.gconf&&r.status==="done")r.gconf="keep";if(!r.form){var v=Object.keys(r.items).map(function(k){return r.items[k]});r.form=v.some(function(x){return x==="상"||x==="중"||x==="하"})?"y24":(S&&S.form==="y24"?"y24":"k26")}if(r.form==="y24"&&formKey()==="k26"&&S&&S.sample)to26(r)}
+function norm(r){if(!r.k)r.k="k"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);r.dong=r.dong||"";r.items=r.items||{};r.notes=r.notes||{};r.photos=(r.photos||[]).filter(function(p,i,a){return a.indexOf(p)===i});r.status=r.status||"new";r.upd=r.upd||"";if(!r.gconf&&r.grade)r.gconf="edit";else if(!r.gconf&&r.status==="done")r.gconf="keep";if(!r.form){var v=Object.keys(r.items).map(function(k){return r.items[k]});r.form=v.some(function(x){return x==="상"||x==="중"||x==="하"})?"y24":(S&&S.form==="y24"?"y24":"k26")}if(r.form==="y24"&&formKey()==="k26"&&S&&S.sample)to26(r)}
 
 /* ---------- helpers ---------- */
 function $(id){return document.getElementById(id)}
@@ -767,7 +767,7 @@ function savePhoto(f,key){
   if(!f||!cur)return;var r=cur;
   queue=queue.then(function(){return shrink(f)}).then(function(b){
     var base=photoBase(r),tag=tagOf(key);
-    var seq=r.photos.filter(function(p){return p.indexOf(base+"_"+tag+"_")===0}).length+1;
+    var pre=base+"_"+tag+"_",seq=r.photos.reduce(function(m,p){if(p.indexOf(pre)!==0)return m;var n=parseInt(p.slice(pre.length),10);return n>m?n:m},0)+1;
     var name=base+"_"+tag+"_"+seq+".jpg";
     return pPut(name,b).then(function(){r.photos.push(name);if(r.status==="new"||r.status==="pre")r.status="draft";r.upd=new Date().toISOString();persist();if(cur===r)refreshRec();toast(name+" 저장")});
   }).catch(function(){toast("사진을 저장하지 못했습니다. 휴대폰 저장 공간을 확인하세요")});
