@@ -65,6 +65,9 @@ textarea{resize:vertical;min-height:64px}
 .bar{height:8px;background:var(--na-soft);border-radius:4px;overflow:hidden;margin-top:8px;display:flex}
 .bar i{display:block;height:100%}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.views{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.views select{flex:1 1 140px;min-width:0}
+.grp{font-size:13px;font-weight:700;color:var(--accent);margin:12px 0 4px;padding-bottom:3px;border-bottom:1px solid var(--line)}.grp span{font-weight:400;color:var(--muted)}.grp.sub{font-size:12px;color:var(--ink,#333);border-bottom:1px dashed var(--line);margin:6px 0 4px 10px}
+.grouped .card .drag{display:none}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:14px}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
@@ -194,6 +197,7 @@ body:not(.pcsort) .pconly{display:none!important}
       <button class="btn small" id="addNew" type="button">+ 직접 추가</button>
     </div>
     <div class="chips" id="filters"></div>
+    <div class="views"><select class="inp" id="vAsg" aria-label="배정 점검자"></select><select class="inp" id="vDay" aria-label="점검일"></select><select class="inp" id="vGrp" aria-label="묶어 보기"><option value="">묶지 않고 보기</option><option value="asg">점검자별로 묶기</option><option value="day">점검일별로 묶기</option><option value="both">점검자·점검일별로 묶기</option></select></div>
     <div class="row" style="margin:6px 0 2px;align-items:center"><button class="btn small" type="button" id="sortVisit">방문일시 순으로 정리</button><span class="hint" style="margin:0">순서가 어긋난 건물은 카드 앞 「≡」를 끌어서 옮깁니다.</span></div>
     <div class="list" id="list"></div>
   </div>
@@ -592,7 +596,10 @@ function summary(r,c){
 }
 
 /* ---------- list view ---------- */
-var filter="all", cur=null;
+var filter="all", cur=null, vAsg="", vDay="", vGrp="";
+function whoOf(r){return String(r.asg||"").trim()||String(r.ext||"").trim()||"미배정"}
+function dayOf(r){return String(r.visit||"").slice(0,10)||String(r.date||"").slice(0,10)||"날짜 없음"}
+function timeOf(r){var v=String(r.visit||"");return v.length>10?v.slice(11,16):""}
 function renderList(){
   $("guide").hidden=!!S.insp;document.body.classList.toggle("nopii",!S.pii);
   $("orgLabel").textContent=S.org?("· "+S.org+(S.insp?" "+S.insp:"")):"";
@@ -606,14 +613,37 @@ function renderList(){
   var fs=[["all","전체"],["new","미착수"],["pre","사전 확인"],["draft","작성중"],["done","완료"],["noaccess","미점검"]];
   $("filters").innerHTML=fs.map(function(f){return '<button type="button" class="chip" data-f="'+f[0]+'" aria-pressed="'+(filter===f[0])+'">'+f[1]+'</button>'}).join("");
   var q=$("q").value.trim().toLowerCase();
-  var rows=RR.filter(function(r){return (filter==="all"||r.status===filter)&&(!q||[r.id,r.bid,r.addr,r.road,r.dong,r.name,r.use,r.asg].join(" ").toLowerCase().indexOf(q)>=0)});
-  $("list").innerHTML=rows.length?rows.map(function(r){
+  var cA={},cD={};RR.forEach(function(r){var a=whoOf(r),d=dayOf(r);cA[a]=(cA[a]||0)+1;cD[d]=(cD[d]||0)+1});
+  if(vAsg&&!cA[vAsg])vAsg="";if(vDay&&!cD[vDay])vDay="";
+  var ka=Object.keys(cA).sort(function(x,y){return x==="미배정"?1:y==="미배정"?-1:x.localeCompare(y,"ko")}),kd=Object.keys(cD).sort(function(x,y){return x==="날짜 없음"?1:y==="날짜 없음"?-1:x<y?-1:x>y?1:0});
+  $("vAsg").innerHTML='<option value="">점검자 전체 ('+RR.length+')</option>'+ka.map(function(k){return '<option value="'+esc(k)+'"'+(k===vAsg?' selected':'')+'>'+esc(k)+' ('+cA[k]+')</option>'}).join("");
+  $("vDay").innerHTML='<option value="">점검일 전체</option>'+kd.map(function(k){return '<option value="'+esc(k)+'"'+(k===vDay?' selected':'')+'>'+esc(k==="날짜 없음"?k:k.replace(/-/g,"."))+' ('+cD[k]+')</option>'}).join("");
+  $("vGrp").value=vGrp;
+  var rows=RR.filter(function(r){return (filter==="all"||r.status===filter)&&(!vAsg||whoOf(r)===vAsg)&&(!vDay||dayOf(r)===vDay)&&(!q||[r.id,r.bid,r.addr,r.road,r.dong,r.name,r.use,r.asg,r.ext].join(" ").toLowerCase().indexOf(q)>=0)});
+  var byT=function(a,b){var x=dayOf(a)+timeOf(a),y=dayOf(b)+timeOf(b);return x<y?-1:x>y?1:0};
+  if(vDay)rows=rows.slice().sort(byT);
+  $("list").classList.toggle("grouped",!!vGrp);
+  var card=function(r){
     var c=calc(r),g=(r.status==="done"||r.status==="draft")&&c.filled?(formKey()==="k26"?(c.bad.length?"미흡 "+c.bad.length:"특이사항 없음"):finalGrade(r,c)):"";
     return '<button type="button" class="card" data-k="'+esc(r.k)+'"><span class="t"><span class="drag" title="끌어서 순서 바꾸기" aria-label="끌어서 순서 바꾸기">≡</span>'+esc(label(r))+(r.name?' · '+esc(r.name):'')+'</span>'+
       '<span class="s"><span class="pill st-'+r.status+'">'+STATUS[r.status]+'</span>'+(g?'<span class="g g-'+g+'">'+g+'</span>':'')+'</span>'+
       '<span class="m">'+esc(r.use||"용도 미상")+(r.appr?' · '+esc(r.appr):'')+(r.area?' · '+esc(r.area)+'㎡':'')+(r.status==="draft"?' · '+c.filled+'/'+NI+' 항목':'')+(r.status==="noaccess"&&r.noreason?' · '+esc(r.noreason):'')+(r.visit?' · 방문 '+esc(r.visit.replace("T"," ").slice(5)):'')+(r.asg?' · 배정 '+esc(r.asg):'')+((r.dwgs||[]).length?' · 도면 '+r.dwgs.length:'')+(r.pre?' · 사전 메모 있음':'')+'</span></button>';
-  }).join(""):'<p class="hint">조건에 맞는 건물이 없습니다.</p>';
+  };
+  if(!rows.length){$("list").innerHTML='<p class="hint">조건에 맞는 건물이 없습니다.</p>';return}
+  if(!vGrp){$("list").innerHTML=rows.map(card).join("");return}
+  var cmpA=function(x,y){return x==="미배정"?1:y==="미배정"?-1:x.localeCompare(y,"ko")},cmpD=function(x,y){return x==="날짜 없음"?1:y==="날짜 없음"?-1:x<y?-1:x>y?1:0},fd=function(d){return d==="날짜 없음"?d:d.replace(/-/g,".")};
+  var gs={},order=[];rows.forEach(function(r){var g=vGrp==="asg"?[whoOf(r)]:vGrp==="day"?[dayOf(r)]:[whoOf(r),dayOf(r)],k=g.join("\u0001");if(!gs[k]){gs[k]={g:g,rs:[]};order.push(k)}gs[k].rs.push(r)});
+  order.sort(function(x,y){var a=gs[x].g,b=gs[y].g;if(vGrp==="asg")return cmpA(a[0],b[0]);if(vGrp==="day")return cmpD(a[0],b[0]);return cmpA(a[0],b[0])||cmpD(a[1],b[1])});
+  var last="";
+  $("list").innerHTML=order.map(function(k){var G=gs[k],rs=G.rs.slice().sort(byT),dn=rs.filter(function(r){return r.status==="done"}).length,h="";
+    if(vGrp==="both"){if(G.g[0]!==last){last=G.g[0];var all=rows.filter(function(r){return whoOf(r)===last});h+='<div class="grp">'+esc(last)+' <span>'+all.length+'건 · 완료 '+all.filter(function(r){return r.status==="done"}).length+'</span></div>'}
+      h+='<div class="grp sub">'+esc(fd(G.g[1]))+' <span>'+rs.length+'건 · 완료 '+dn+'</span></div>'}
+    else h='<div class="grp">'+esc(vGrp==="day"?fd(G.g[0]):G.g[0])+' <span>'+rs.length+'건 · 완료 '+dn+'</span></div>';
+    return h+rs.map(card).join("")}).join("");
 }
+$("vAsg").addEventListener("change",function(e){vAsg=e.target.value;renderList()});
+$("vDay").addEventListener("change",function(e){vDay=e.target.value;renderList()});
+$("vGrp").addEventListener("change",function(e){vGrp=e.target.value;renderList()});
 $("formSel").addEventListener("click",function(e){var b=e.target.closest("[data-form]");if(!b||b.dataset.form===formKey())return;S.form=b.dataset.form;setForm();persist();renderList();toast((S.form==="k26"?"긴급점검":"사전안전점검")+" 목록입니다")});
 $("filters").addEventListener("click",function(e){var b=e.target.closest("[data-f]");if(!b)return;filter=b.dataset.f;renderList()});
 $("q").addEventListener("input",renderList);
