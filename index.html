@@ -1066,7 +1066,7 @@ function unzipAll(buf){var dv=new DataView(buf),u8=new Uint8Array(buf),e=u8.leng
     return new Response(new Blob([f.raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer().then(function(b){return {name:f.name,data:new Uint8Array(b)}})}))}
 function xEsc(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 function jibunKey(dongName,main,sub){var m=parseInt(main,10)||0,b=parseInt(sub,10)||0;return String(dongName||"").replace(/\s/g,"")+(m?m+(b?"-"+b:""):"")}
-function recJibun(r){var a=String(r.addr||"").replace(/\s+/g," ").trim(),m=a.match(/([가-힣0-9]+[동가로리])\s*(?:산\s*)?(\d+)(?:-(\d+))?\s*$/);return m?jibunKey(m[1],m[2],m[3]):""}
+function recJibun(r){/* 「외 1필지」「가동」 같은 꼬리말이 붙어도 마지막 지번을 찾음 */var a=String(r.addr||"").replace(/\s+/g," ").trim().replace(/\s*외\s*\d+\s*필지.*$/,""),re=/([가-힣0-9]+[동가로리])\s*(?:산\s*)?(\d+)(?:-(\d+))?(?=\s|$|,|\()/g,x,m=null;while((x=re.exec(a)))m=x;return m?jibunKey(m[1],m[2],m[3]):""}
 function cityRow(r){var bad=FORMS.k26.bad,it=ITEMS26,p=function(x){return String(x).padStart(2,"0")};
   var o={};
   if(r.status==="noaccess"){o.S="X";if(r.noreason)o.U=r.noreason;return o}/* 미점검 → 점검유무 X + 사유 */
