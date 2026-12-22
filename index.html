@@ -782,11 +782,8 @@ function tagOf(key){if(key==="전경"||key==="현황"||key==="기타"||/^해\d/.
 /* photos live inside the app (IndexedDB), resized, and leave as one ZIP per day */
 var DB=null;
 function db(){return new Promise(function(res,rej){if(DB)return res(DB);try{var q=indexedDB.open("sbcheck-photos",1);q.onupgradeneeded=function(){q.result.createObjectStore("p")};q.onsuccess=function(){DB=q.result;res(DB)};q.onerror=function(){rej(q.error)}}catch(e){rej(e)}})}
-/* 사진은 Blob 그대로가 아니라 바이트(ArrayBuffer)로 저장: 아이폰 Safari에서 저장된 Blob이 나중에 읽히지 않는 문제 대비 */
-function pPut(k,v){var pre=(typeof Blob!=="undefined"&&v instanceof Blob)?v.arrayBuffer().then(function(ab){return {__b:1,t:v.type||"",n:v.name||"",d:ab}}):Promise.resolve(v);
-  return pre.then(function(w){return db().then(function(d){return new Promise(function(res,rej){var t=d.transaction("p","readwrite");t.objectStore("p").put(w,k);t.oncomplete=res;t.onerror=function(){rej(t.error)}})})})}
-function pUnwrap(x){if(x&&x.__b&&x.d){try{return x.n?new File([x.d],x.n,{type:x.t}):new Blob([x.d],{type:x.t})}catch(e){return new Blob([x.d],{type:x.t})}}return x}
-function pGet(k){return db().then(function(d){return new Promise(function(res){var r=d.transaction("p").objectStore("p").get(k);r.onsuccess=function(){res(pUnwrap(r.result))};r.onerror=function(){res(null)}})})}
+function pPut(k,v){return db().then(function(d){return new Promise(function(res,rej){var t=d.transaction("p","readwrite");t.objectStore("p").put(v,k);t.oncomplete=res;t.onerror=function(){rej(t.error)}})})}
+function pGet(k){return db().then(function(d){return new Promise(function(res){var r=d.transaction("p").objectStore("p").get(k);r.onsuccess=function(){res(r.result)};r.onerror=function(){res(null)}})})}
 function pDel(k){return db().then(function(d){return new Promise(function(res){var t=d.transaction("p","readwrite");t.objectStore("p").delete(k);t.oncomplete=res;t.onerror=res})})}
 function shrink(f){return new Promise(function(res){
   var u=URL.createObjectURL(f),im=new Image();
