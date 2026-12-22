@@ -726,10 +726,10 @@ function refreshRec(){
   var dup=cur.addr&&S.recs.some(function(r){return r!==cur&&akey(r)===akey(cur)});$("dupWarn").hidden=!dup;$("dupWarn").textContent=dup?"같은 주소(동 구분 포함)의 건물이 목록에 이미 있습니다. 한 필지에 여러 동이면 동 구분을 적어 주세요.":"";
   for(var n2=1;n2<=NI;n2++){var cm=$("cam"+n2),tg="_"+tagOf(n2)+"_",pl2=phSorted(cur).filter(function(p){return p.indexOf(tg)>=0}),k2=pl2.length;
     var th=$("ith"+n2);if(th){var sig=pl2.join("|");if(th.dataset.v!==sig){th.dataset.v=sig;th.innerHTML=pl2.map(function(p){return '<img draggable="false" alt="'+esc(photoLabel(p))+'" data-view="'+esc(p)+'" title="'+esc(((cur.capt||{})[p])||photoLabel(p))+'">'}).join("");
-      th.querySelectorAll("img").forEach(function(im){objURL(im.dataset.view).then(function(u){if(u)im.src=u})})}}cm.classList.toggle("hot",cur.items[n2]===FM.bad&&!k2);cm.querySelector(".k").textContent=k2?k2:""}
+      th.querySelectorAll("img").forEach(function(im){im.onerror=function(){im.onerror=null;im.src=PHMISS};objURL(im.dataset.view).then(function(u){im.src=u||PHMISS})})}}cm.classList.toggle("hot",cur.items[n2]===FM.bad&&!k2);cm.querySelector(".k").textContent=k2?k2:""}
   var pl=$("phList"),want=(cur.photos||[]).join("|");
   if(pl.dataset.v!==want){pl.dataset.v=want;pl.innerHTML=phSorted(cur).map(function(p){return '<div class="ph" data-ph="'+esc(p)+'">'+(PC_SORT?'<span class="drag" title="끌어서 순서 바꾸기">≡ 끌어서 이동</span>':'')+'<img alt="" data-n="'+esc(p)+'"><span>'+esc(p)+'</span><textarea class="cap" rows="2" data-cap="'+esc(p)+'" placeholder="사진 설명 (점검표에 함께 나옴)">'+esc((cur.capt||{})[p]||"")+'</textarea><button type="button" data-draw="'+esc(p)+'">선 그리기</button><button type="button" data-del="'+esc(p)+'">삭제</button></div>'}).join("");
-    pl.querySelectorAll("img").forEach(function(im){pGet(im.dataset.n).then(function(b){if(b)im.src=URL.createObjectURL(b)})})}
+    pl.querySelectorAll("img").forEach(function(im){im.onerror=function(){im.onerror=null;im.src=PHMISS};pGet(im.dataset.n).then(function(b){im.src=b?URL.createObjectURL(b):PHMISS})})}
   $("phReset").hidden=!PC_SORT||!cur.phMan;
   $("stripTxt").innerHTML=k26?'미흡 <b>'+c.bad.length+'</b> · '+(cur.actst?esc(cur.actst):'조치 미입력')+' <span>('+c.filled+'/'+NI+')</span>':'하 <b>'+(c.a+c.b)+'</b> · '+(c.filled?'<span class="g g-'+finalGrade(cur,c)+'">'+finalGrade(cur,c)+'</span>':'미기록')+' <span>('+c.filled+'/'+NI+')</span>';
 }
@@ -790,12 +790,13 @@ function shrink(f){return new Promise(function(res){
   im.onload=function(){var M=1600,w=im.naturalWidth,h=im.naturalHeight,sc=Math.min(1,M/Math.max(w,h));
     var c=document.createElement("canvas");c.width=Math.round(w*sc);c.height=Math.round(h*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
     c.toBlob(function(b){res(b||f)},"image/jpeg",0.82)};
-  im.onerror=function(){URL.revokeObjectURL(u);res(f)};im.src=u})}
+  im.onerror=function(){URL.revokeObjectURL(u);res(null)};im.src=u})}/* 열 수 없는 사진(HEIC 등)은 저장하지 않음 */
 function photoBase(r){return (nz(r.addr+(r.dong?"_"+r.dong:""))||"주소미입력").replace(/[\\/:*?"<>|]/g,"_")}
 var queue=Promise.resolve();
 function savePhoto(f,key){
   if(!f||!cur)return;var r=cur;
   queue=queue.then(function(){return shrink(f)}).then(function(b){
+    if(!b){toast("「"+(f.name||"사진")+"」은 이 브라우저에서 열 수 없는 형식(아이폰 HEIC 등)이라 넣지 않았습니다. JPG로 바꿔 넣어 주세요");return}
     var base=photoBase(r),tag=tagOf(key);
     var pre=base+"_"+tag+"_",seq=r.photos.reduce(function(m,p){if(p.indexOf(pre)!==0)return m;var n=parseInt(p.slice(pre.length),10);return n>m?n:m},0)+1;
     var name=base+"_"+tag+"_"+seq+".jpg";
@@ -1220,6 +1221,7 @@ function opensText(r){return (r.opens||[]).map(function(o,i){return (i+1)+") "+[
 
 /* ---------- 도면·위치 표시 ---------- */
 var urlCache={},curD=0,dwgZoomed=false;
+var PHMISS="data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22120%22%3E%3Crect width=%22160%22 height=%22120%22 fill=%22%23fbebeb%22 stroke=%22%23c0392b%22/%3E%3Ctext x=%2280%22 y=%2255%22 font-size=%2214%22 text-anchor=%22middle%22 fill=%22%23c0392b%22%3E사진 파일 없음%3C/text%3E%3Ctext x=%2280%22 y=%2277%22 font-size=%2212%22 text-anchor=%22middle%22 fill=%22%23c0392b%22%3E다시 넣어 주세요%3C/text%3E%3C/svg%3E";
 function objURL(k){if(urlCache[k])return Promise.resolve(urlCache[k]);return pGet(k).then(function(b){if(!b)return "";urlCache[k]=URL.createObjectURL(b);return urlCache[k]})}
 function shrinkTo(f,M,q){return new Promise(function(res){var u=URL.createObjectURL(f),im=new Image();
   im.onload=function(){var w=im.naturalWidth,h=im.naturalHeight,sc=Math.min(1,M/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.round(w*sc);c.height=Math.round(h*sc);var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){res(b||f)},"image/jpeg",q||0.85)};
@@ -1462,18 +1464,18 @@ $("expDocs").addEventListener("click",function(){var rs=RECS().filter(function(r
 function exportPackage(recs,kind,msgEl){
   var keys=[];recs.forEach(function(r){recKeys(r).forEach(function(k){keys.push(k)})});
   msgEl.textContent="파일을 만드는 중입니다…";
-  Promise.all(keys.map(function(k){return pGet(k).then(b2d).then(function(u){return [k,u]})})).then(function(fs){var files={};fs.forEach(function(x){if(x[1])files[x[0]]=x[1]});
+  Promise.all(keys.map(function(k){return pGet(k).then(b2d).then(function(u){return [k,u]})})).then(function(fs){var files={},lost=[];fs.forEach(function(x){if(x[1])files[x[0]]=x[1];else if(!/^sig\d_/.test(x[0]))lost.push(x[0])});
     recs.forEach(function(r){r.hist=r.hist||[];r.hist.push({by:S.insp||"",at:new Date().toISOString(),act:"넘겨줌"})});persist();
-    var n=fname("json",kind),blob=new Blob([JSON.stringify({org:S.org,gu:S.gu,recs:recs,files:files})],{type:"application/json"}),info=" ("+recs.length+"건, 사진·도면·서명 "+Object.keys(files).length+"개)";
+    var n=fname("json",kind),blob=new Blob([JSON.stringify({org:S.org,gu:S.gu,recs:recs,files:files})],{type:"application/json"}),info=" ("+recs.length+"건, 사진·도면·서명 "+Object.keys(files).length+"개)",lt=(lost.length?" ※ 이 기기에서 찾지 못해 빠진 사진·도면 "+lost.length+"개: "+lost.slice(0,8).join(", ")+(lost.length>8?" 외":"")+" — 해당 사진을 지우고 다시 넣은 뒤 다시 보내 주세요.":"");if(lost.length)toast("빠진 사진·도면 "+lost.length+"개가 있습니다. 아래 안내를 확인하세요");
     var f=null;try{f=new File([blob],n,{type:"application/json"});if(navigator.canShare&&!navigator.canShare({files:[f]}))f=new File([blob],n+".txt",{type:"text/plain"})}catch(e){}/* 안드로이드 크롬은 .json 공유를 막아서 .json.txt로 보냄 */
     if(MOBILE&&f&&navigator.canShare&&navigator.canShare({files:[f]})){
       msgEl.innerHTML="";var bt=document.createElement("button");bt.type="button";bt.className="btn primary";bt.textContent="메일·카카오톡으로 보내기";
       var sv=document.createElement("button");sv.type="button";sv.className="btn small";sv.textContent="파일로 저장";sv.style.marginLeft="8px";
-      var t=document.createElement("span");t.className="hint";t.style.display="block";t.style.marginTop="6px";t.textContent="파일이 준비되었습니다"+info+". 「보내기」를 누르면 공유창이 뜨니 메일이나 카카오톡을 고르세요.";
+      var t=document.createElement("span");t.className="hint";t.style.display="block";t.style.marginTop="6px";t.textContent="파일이 준비되었습니다"+info+". 「보내기」를 누르면 공유창이 뜨니 메일이나 카카오톡을 고르세요."+lt;
       bt.onclick=function(){navigator.share({files:[f],title:n}).then(function(){t.textContent="보냈습니다"+info+"."},function(e){if(e&&e.name!=="AbortError"){download(blob,n);t.textContent="공유창을 열지 못해 파일로 저장했습니다(다운로드 폴더)."}})};
       sv.onclick=function(){download(blob,n);t.textContent=n+" 저장을 요청했습니다."};
       msgEl.appendChild(bt);msgEl.appendChild(sv);msgEl.appendChild(t);return}
-    download(blob,n);msgEl.textContent=n+info+" 저장을 요청했습니다."});
+    download(blob,n);msgEl.textContent=n+info+" 저장을 요청했습니다."+lt});
 }
 var MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 $("pkgOne").addEventListener("click",function(){if(!cur)return;persist();exportPackage([cur],"handoff",$("pkgMsg"))});
