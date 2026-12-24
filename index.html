@@ -548,6 +548,10 @@ var KEY="sbcheck.v1";
 /* ---------- storage ---------- */
 var canStore=true, S;
 function load(){try{var r=localStorage.getItem(KEY);return r?JSON.parse(r):null}catch(e){canStore=false;return null}}
+/* 지운 기록·사진·도면 표시: 기록 폴더나 받은 파일과 합칠 때 다시 살아나지 않게 */
+function gone(){S.gone=S.gone||{r:{},p:{},d:{}};S.gone.r=S.gone.r||{};S.gone.p=S.gone.p||{};S.gone.d=S.gone.d||{};return S.gone}
+function goneRec(r){var g=gone();g.r[r.k]=1;if(r.addr)g.r["a:"+akey(r)]=1}
+function isGoneRec(r){var g=gone();return !!(g.r[r.k]||(r.addr&&g.r["a:"+akey(r)]))}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canStore=false;$("storageWarn").hidden=false}if(typeof fsSchedule==="function")fsSchedule()}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 
@@ -775,7 +779,7 @@ $("saveDone").addEventListener("click",function(){
 $("markNo").addEventListener("click",function(){cur.status="noaccess";$("noWrap").hidden=false;$("f_noreason").focus();touch();saveNow("미점검으로 표시했습니다")});
 $("delRec").addEventListener("click",function(){$("delConfirm").hidden=false});
 $("delNo").addEventListener("click",function(){$("delConfirm").hidden=true});
-$("delYes").addEventListener("click",function(){recKeys(cur).forEach(pDel);S.recs=S.recs.filter(function(r){return r!==cur});cur=null;persist();show("list");toast("삭제했습니다")});
+$("delYes").addEventListener("click",function(){goneRec(cur);recKeys(cur).forEach(pDel);S.recs=S.recs.filter(function(r){return r!==cur});cur=null;persist();show("list");toast("삭제했습니다")});
 
 /* photos: capture → save with a structured filename */
 function tagOf(key){if(key==="전경"||key==="현황"||key==="기타"||/^해\d/.test(key))return key;var it=ITEMS.find(function(x){return x.n==key});return String(key).padStart(2,"0")+it.s}
@@ -798,7 +802,7 @@ function savePhoto(f,key){
   queue=queue.then(function(){return shrink(f)}).then(function(b){
     if(!b){toast("「"+(f.name||"사진")+"」은 이 브라우저에서 열 수 없는 형식(아이폰 HEIC 등)이라 넣지 않았습니다. JPG로 바꿔 넣어 주세요");return}
     var base=photoBase(r),tag=tagOf(key);
-    var pre=base+"_"+tag+"_",seq=r.photos.reduce(function(m,p){if(p.indexOf(pre)!==0)return m;var n=parseInt(p.slice(pre.length),10);return n>m?n:m},0)+1;
+    var pre=base+"_"+tag+"_",seq=r.photos.concat(Object.keys(gone().p)).reduce(function(m,p){if(p.indexOf(pre)!==0)return m;var n=parseInt(p.slice(pre.length),10);return n>m?n:m},0)+1;/* 지운 사진 번호도 다시 쓰지 않음 */
     var name=base+"_"+tag+"_"+seq+".jpg";
     return pPut(name,b).then(function(){r.photos.push(name);if(r.status==="new"||r.status==="pre")r.status="draft";r.upd=new Date().toISOString();persist();if(cur===r)refreshRec();toast(name+" 저장")});
   }).catch(function(){toast("사진을 저장하지 못했습니다. 휴대폰 저장 공간을 확인하세요")});
@@ -944,7 +948,7 @@ if(PC_SORT)sortable($("dwgList"),".ph",function(els){if(!cur)return;var ds=cur.d
 $("phReset").addEventListener("click",function(){if(!cur)return;delete cur.phMan;cur.photos=phSorted(cur);$("phList").dataset.v="";touch();refreshRec();toast("기본 순서로 되돌렸습니다")});
 $("phList").addEventListener("click",function(e){var b=e.target.closest("[data-del]");if(b)delPhoto(b.dataset.del);var w=e.target.closest("[data-draw]");if(w)annOpen(w.dataset.draw)});
 $("phList").addEventListener("input",function(e){var t=e.target.closest("[data-cap]");if(!t||!cur)return;e.stopPropagation();cur.capt=cur.capt||{};var v=t.value.trim();if(v)cur.capt[t.dataset.cap]=t.value;else delete cur.capt[t.dataset.cap];touch()});
-function delPhoto(name){if(!cur)return;cur.photos=cur.photos.filter(function(p){return p!==name});pDel(name);pDel("orig_"+name);if(cur.capt)delete cur.capt[name];touch();refreshRec()}
+function delPhoto(name){if(!cur)return;gone().p[name]=1;cur.photos=cur.photos.filter(function(p){return p!==name});pDel(name);pDel("orig_"+name);if(cur.capt)delete cur.capt[name];touch();refreshRec()}
 /* minimal ZIP (stored, UTF-8 names) */
 var CRC=(function(){var t=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){var c=0xFFFFFFFF;for(var i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
@@ -1262,7 +1266,7 @@ function renderDwg(){
   $("markHint").textContent=dwgMode==="line"?"표시할 항목을 고른 뒤 도면 위를 차례로 누르면 점과 점이 직선으로 이어집니다. 다 찍으면 「선 마치기」를 누릅니다.":dwgMode==="circ"?"표시할 항목을 고른 뒤 도면 위에서 끌면 그 크기의 원(타원)이 그려집니다.":"표시할 항목을 고른 뒤 도면을 누르면 번호가 찍힙니다. 찍힌 번호를 다시 누르면 지워집니다. 선·원 끝의 번호를 누르면 그 선·원이 지워집니다.";
 }
 (function(){var o='';ITEMS.forEach(function(it){if(it.n)o+='<option value="'+it.n+'">'+CIRC[it.n-1]+' '+it.s+'</option>'});o+='<option value="기타">기타</option>';$("markItem").innerHTML=o})();
-$("dwgList").addEventListener("click",function(e){var b=e.target.closest("[data-ddel]");if(!b)return;var d=cur.dwgs.splice(+b.dataset.ddel,1)[0];pDel(d.k);cur.marks=(cur.marks||[]).filter(function(m){return m.d!==d.k});cur.lines=(cur.lines||[]).filter(function(l){return l.d!==d.k});touch();renderDwg()});
+$("dwgList").addEventListener("click",function(e){var b=e.target.closest("[data-ddel]");if(!b)return;var d=cur.dwgs.splice(+b.dataset.ddel,1)[0];gone().d[d.k]=1;pDel(d.k);cur.marks=(cur.marks||[]).filter(function(m){return m.d!==d.k});cur.lines=(cur.lines||[]).filter(function(l){return l.d!==d.k});touch();renderDwg()});
 /* 사전 확인 도면 크게 보기: 누르면 열고, 확대(최대 4배)·이전/다음·닫기 */
 var bigI=0,bigZ=1;document.body.appendChild($("bigView"));/* 다른 화면 층 위에 뜨도록 body 바로 아래로 옮김 */
 function bigShow(){var ds=(cur&&cur.dwgs)||[];if(!ds.length){$("bigView").hidden=true;return}bigI=(bigI+ds.length)%ds.length;var d=ds[bigI];$("bigNo").textContent=(bigI+1)+"/"+ds.length;$("bigNameIn").value=d.t||"";
@@ -1628,8 +1632,8 @@ function fsName(k){var safe=function(t){return String(t||"").replace(/[\\/:*?"<>
   return fsNameOld(k)}
 function fsRecOf(k){return S.recs.find(function(r){return recKeys(r).indexOf(k)>=0})}
 function fsDateOf(r){var d=String(r.date||String(r.visit||"").slice(0,10)||"");return d?d.replace(/-/g,"."):"날짜미입력"}
-function fsSubDir(md,k){var r=fsRecOf(k);if(!r)return Promise.resolve(md);/* 시 제출 구조: 날짜 폴더 / 현장(지번) 폴더 */
-  return md.getDirectoryHandle(fsDateOf(r),{create:true}).then(function(dd){return dd.getDirectoryHandle(photoBase(r).replace(/[\s.]+$/,""),{create:true})})}
+function fsSubDir(md,k,rd){var r=fsRecOf(k);if(!r)return Promise.resolve(md);/* 시 제출 구조: 날짜 폴더 / 현장(지번) 폴더. rd=읽기만: 없는 폴더를 만들지 않음 */
+  var o={create:!rd};return md.getDirectoryHandle(fsDateOf(r),o).then(function(dd){return dd.getDirectoryHandle(photoBase(r).replace(/[\s.]+$/,""),o)})}
 function fsKeyPath(k){var r=fsRecOf(k);return (r?fsDateOf(r)+"/"+photoBase(r)+"/":"")+fsName(k)}
 function fsOldSub(md,k){var r=fsRecOf(k);if(!r)return Promise.reject();return md.getDirectoryHandle(photoBase(r).replace(/[\s.]+$/,""))}
 function fsNameOld(k){var n=k.replace(/[\\/:*?"<>|]/g,"_");return /\.(jpe?g|png|webp|gif)$/i.test(n)?n:n+(/^sig/.test(k)?".png":".jpg")}
@@ -1647,13 +1651,14 @@ function fsSave(){if(!FS.ok)return Promise.resolve();if(FS.busy){FS.again=true;r
   .then(function(){FS.busy=false;if(FS.again){FS.again=false;fsSchedule()}})}
 function fsLoad(){/* 폴더에 있던 기록을 앱에 합치고, 앱에 없는 사진·서명을 폴더에서 가져옴 */
   return fsRead(FS.dir,"기록.json").then(function(f){return f.text()}).then(function(t){var d=JSON.parse(t),add=0,conf=[];if(d.sample)return {add:0,conf:[],none:true};if(S.sample){S.recs=[];S.sample=false}
-      (d.recs||[]).forEach(function(r){norm(r);var ex=S.recs.findIndex(function(x){return x.k===r.k||(r.addr&&akey(x)===akey(r))});if(ex<0){S.recs.push(r);add++}else{var cf=mergeRec(S.recs[ex],r);if(cf.length)conf.push(label(S.recs[ex])+": "+cf.join(", "))}});
+      if(d.gone){var g=gone();["r","p","d"].forEach(function(t){Object.keys((d.gone||{})[t]||{}).forEach(function(k){g[t][k]=1})})}
+      (d.recs||[]).forEach(function(r){norm(r);if(isGoneRec(r))return;var ex=S.recs.findIndex(function(x){return x.k===r.k||(r.addr&&akey(x)===akey(r))});if(ex<0){S.recs.push(r);add++}else{var cf=mergeRec(S.recs[ex],r);if(cf.length)conf.push(label(S.recs[ex])+": "+cf.join(", "))}});
       ["org","insp","dept","gu"].forEach(function(f){if(!S[f]&&d[f])S[f]=d[f]});return {add:add,conf:conf}},function(){return {add:0,conf:[],none:true}})
   .then(function(res){return fsMediaDir().then(function(md){var keys=[];S.recs.forEach(function(r){recKeys(r).forEach(function(k){keys.push(k)})});
-      return keys.reduce(function(p,k){return p.then(function(){return pGet(k).then(function(b){if(b){return}return fsSubDir(md,k).then(function(sd){return fsRead(sd,fsName(k))}).catch(function(){return fsOldSub(md,k).then(function(sd){return fsRead(sd,fsName(k))})}).catch(function(){return fsRead(md,fsName(k))}).catch(function(){return fsRead(md,fsNameOld(k))}).then(function(f){return pPut(k,f)},function(){})})})},Promise.resolve())
+      return keys.reduce(function(p,k){return p.then(function(){return pGet(k).then(function(b){if(b){return}return fsSubDir(md,k,1).then(function(sd){return fsRead(sd,fsName(k))}).catch(function(){return fsOldSub(md,k).then(function(sd){return fsRead(sd,fsName(k))})}).catch(function(){return fsRead(md,fsName(k))}).catch(function(){return fsRead(md,fsNameOld(k))}).then(function(f){return pPut(k,f)},function(){})})})},Promise.resolve())
       .then(function(){return md.keys?(async function(){for await(const n of md.keys())FS.done[n]=1})().catch(function(){}):0})}).then(function(){return res})})}
 function fsPullMedia(){return fsMediaDir().then(function(md){var keys=[];S.recs.forEach(function(r){recKeys(r).forEach(function(k){keys.push(k)})});
-  return keys.reduce(function(p,k){return p.then(function(){return pGet(k).then(function(b){if(b)return;return fsSubDir(md,k).then(function(sd){return fsRead(sd,fsName(k))}).catch(function(){return fsOldSub(md,k).then(function(sd){return fsRead(sd,fsName(k))})}).catch(function(){return fsRead(md,fsName(k))}).catch(function(){return fsRead(md,fsNameOld(k))}).then(function(f){return pPut(k,f)},function(){})})})},Promise.resolve())}).catch(function(){})}
+  return keys.reduce(function(p,k){return p.then(function(){return pGet(k).then(function(b){if(b)return;return fsSubDir(md,k,1).then(function(sd){return fsRead(sd,fsName(k))}).catch(function(){return fsOldSub(md,k).then(function(sd){return fsRead(sd,fsName(k))})}).catch(function(){return fsRead(md,fsName(k))}).catch(function(){return fsRead(md,fsNameOld(k))}).then(function(f){return pPut(k,f)},function(){})})})},Promise.resolve())}).catch(function(){})}
 /* PC: 기록 폴더 안 '받은' 이 들어간 폴더(예: 2. 받은파일)에 새로 넣은 .json을 자동으로 불러옴 */
 function fsScanInbox(){if(!FS.ok||!FS.dir||!FS.dir.values)return Promise.resolve();S.seen=S.seen||{};
   return (async function(){var inbox=null;for await(const h of FS.dir.values()){if(h.kind==="directory"&&/받은/.test(h.name)){inbox=h;break}}
@@ -1688,8 +1693,8 @@ function mergeRec(o,n){
   ["items","notes"].forEach(function(g){var A=o[g],B=n[g]||{};Object.keys(B).forEach(function(i){var a=A[i],b=B[i];if(!b)return;if(!a){A[i]=b;return}if(a===b)return;
     if(g==="notes"&&a.indexOf(b)>=0)return;if(g==="notes"&&b.indexOf(a)>=0){A[i]=b;return}
     var keep=newer?b:a,other=newer?a:b;A[i]=keep;var lb=CIRC[i-1]+(g==="items"?" 상태":" 내용");cf.push(lb);note.push(lb+"=「"+String(other).slice(0,60)+"」")})});
-  o.photos=(o.photos||[]).concat((n.photos||[]).filter(function(x){return (o.photos||[]).indexOf(x)<0}));
-  var dk=(o.dwgs||[]).map(function(d){return d.k});o.dwgs=(o.dwgs||[]).concat((n.dwgs||[]).filter(function(d){return dk.indexOf(d.k)<0}));
+  var G=gone();o.photos=(o.photos||[]).concat((n.photos||[]).filter(function(x){return (o.photos||[]).indexOf(x)<0&&!G.p[x]}));
+  var dk=(o.dwgs||[]).map(function(d){return d.k});o.dwgs=(o.dwgs||[]).concat((n.dwgs||[]).filter(function(d){return dk.indexOf(d.k)<0&&!G.d[d.k]}));
   var mk=function(m){return m.d+"|"+m.n+"|"+m.x+"|"+m.y};var ms=(o.marks||[]).map(mk);o.marks=(o.marks||[]).concat((n.marks||[]).filter(function(m){return ms.indexOf(mk(m))<0}));
   var lk=function(l){return l.d+"|"+l.n+"|"+l.p};var lss=(o.lines||[]).map(lk);o.lines=(o.lines||[]).concat((n.lines||[]).filter(function(l){return lss.indexOf(lk(l))<0}));
   if((n.opens||[]).length&&(!(o.opens||[]).length||newer))o.opens=n.opens;
@@ -1699,11 +1704,12 @@ function mergeRec(o,n){
   return cf}
 $("impQuick").addEventListener("click",function(){$("impJson").click()});
 function importText(t){var d=JSON.parse(t);if(!d.recs)throw 0;var k=0,conf=[];if(S.sample){S.recs=[];S.sample=false}
-    d.recs.forEach(function(r){norm(r);var ex=S.recs.findIndex(function(x){return x.k===r.k||(r.addr&&akey(x)===akey(r))});r.hist=r.hist||[];r.hist.push({by:S.insp||"",at:new Date().toISOString(),act:"받음"});if(ex<0){S.recs.push(r);k++}else{var cf=mergeRec(S.recs[ex],r);if(cf.length)conf.push(label(S.recs[ex])+": "+cf.join(", "));k++}});
+    var skipG=0;d.recs.forEach(function(r){norm(r);if(isGoneRec(r)){skipG++;return}var ex=S.recs.findIndex(function(x){return x.k===r.k||(r.addr&&akey(x)===akey(r))});r.hist=r.hist||[];r.hist.push({by:S.insp||"",at:new Date().toISOString(),act:"받음"});if(ex<0){S.recs.push(r);k++}else{var cf=mergeRec(S.recs[ex],r);if(cf.length)conf.push(label(S.recs[ex])+": "+cf.join(", "));k++}});
     if(d.files)Object.keys(d.files).forEach(function(k){try{pPut(k,d2b(d.files[k]));if(urlCache[k]){URL.revokeObjectURL(urlCache[k]);delete urlCache[k]}if(FS.done)delete FS.done[fsKeyPath(k)]}catch(e){}});
-    ["org","insp","dept","gu"].forEach(function(f){if(!S[f]&&d[f])S[f]=d[f]});return {k:k,conf:conf}}
+    ["org","insp","dept","gu"].forEach(function(f){if(!S[f]&&d[f])S[f]=d[f]});GSKIP+=skipG;return {k:k,conf:conf}}
+var GSKIP=0;
 function importDone(n,k,conf,bad){persist();fillSet();renderList();if(FS.ok)fsPullMedia().then(function(){if(cur)renderDwg()});
-  var m=(n>1?"파일 "+n+"개에서 ":"")+k+"건을 반영했습니다."+(bad.length?" 읽지 못한 파일: "+bad.join(", ")+" (이 앱에서 만든 .json인지 확인)":"")+(conf.length?" 서로 다르게 적힌 칸 "+conf.length+"건 — 최근 수정한 쪽을 남기고 다른 쪽 내용은 각 건물의 「주고받은 기록」에 남겼습니다: "+conf.join(" / "):"");
+  var m=(n>1?"파일 "+n+"개에서 ":"")+k+"건을 반영했습니다."+(bad.length?" 읽지 못한 파일: "+bad.join(", ")+" (이 앱에서 만든 .json인지 확인)":"")+(conf.length?" 서로 다르게 적힌 칸 "+conf.length+"건 — 최근 수정한 쪽을 남기고 다른 쪽 내용은 각 건물의 「주고받은 기록」에 남겼습니다: "+conf.join(" / "):"")+(GSKIP?" 이 기기에서 지운 기록 "+GSKIP+"건은 다시 넣지 않았습니다.":"");GSKIP=0;
   toast(k+"건을 불러왔습니다");$("expMsg").textContent=m;if(conf.length)alert(m)}
 function importFiles(files){files=[].slice.call(files||[]).filter(function(f){return /\.json(\.txt)?$/i.test(f.name)||/json/.test(f.type)||/\.txt$/i.test(f.name)});if(!files.length)return Promise.resolve(0);
   var k=0,conf=[],bad=[];
